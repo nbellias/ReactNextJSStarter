@@ -1,0 +1,71 @@
+---
+description: C# 14 / .NET 10 maintainability rules
+globs: **/*.cs,**/*.csproj,**/*.props
+alwaysApply: false
+---
+
+# C# 14 / .NET 10 rules (in addition to 000-sig-core)
+
+Target: .NET 10 (LTS), C# 14, nullable reference types enabled, warnings as errors.
+
+## Language
+- File-scoped namespaces; one public type per file; file name = type name.
+- `<Nullable>enable</Nullable>`: never suppress with `!` unless right after a check.
+- Use `record` / `record struct` for DTOs, value objects and immutable data.
+- Use primary constructors for DI-only classes; use the C# 14 `field` keyword instead of
+  hand-written backing fields.
+- Use pattern matching and `switch` expressions instead of `if/else` chains (still counts
+  toward the 4-branch-point limit: each arm is a branch).
+- Collection expressions (`[]`, `[..a, ..b]`) for initialisation.
+- Use extension members (C# 14) only for genuinely reusable behaviour on types you don't own;
+  never as a back door around encapsulation.
+- No `dynamic`, no `#region`, no `goto`.
+
+## Methods and classes
+- Max 15 lines, max 4 branch points, max 4 parameters (`CancellationToken` counts; group
+  the rest into a request record if you hit the limit).
+- Classes: max ~200 lines of code, max **5 constructor dependencies**. More → the class has
+  too many responsibilities; split it.
+- Prefer composition over inheritance; inheritance depth ≤ 3 (CA1501).
+- `sealed` by default for classes not designed for inheritance.
+
+## Async and resources
+- Async all the way: no `.Result`, `.Wait()` or `GetAwaiter().GetResult()`.
+- Every async public method accepts a `CancellationToken` and passes it on.
+- No `async void` except event handlers.
+- `await using` / `using` declarations for disposables.
+- Don't add the `Async` suffix inconsistently: either all async methods have it or none.
+
+## Error handling
+- Never catch `Exception` without rethrowing or logging and translating at a boundary.
+- No empty `catch` blocks. Use guard clauses (`ArgumentNullException.ThrowIfNull`,
+  `ArgumentOutOfRangeException.ThrowIfNegative`).
+- Expected failures (validation, not found) → result types or ProblemDetails, not exceptions
+  for control flow.
+
+## ASP.NET Core
+- Minimal APIs grouped with `MapGroup` per feature, or thin controllers. Endpoints only map
+  HTTP ↔ application layer: no business logic, max 15 lines.
+- Use built-in validation for Minimal APIs and return `ProblemDetails` (RFC 9457).
+- Options pattern (`IOptions<T>` with `ValidateOnStart()`) for configuration; no
+  `IConfiguration["key"]` in business code.
+- EF Core: no lazy loading; project with `Select` to DTOs; `AsNoTracking()` for reads;
+  never concatenate SQL (use `FromSql` with interpolation, which parameterises).
+
+## Structure (component balance and coupling)
+- Solution split by feature or by clean-architecture layers (Domain, Application,
+  Infrastructure, Api). Domain references nothing; Infrastructure is referenced only by
+  the composition root.
+- `internal` by default; expose only what other projects need.
+- No cyclic project or namespace dependencies (enforce with NetArchTest or ArchUnitNET tests).
+
+## Testing
+- xUnit (or MSTest/NUnit, consistently), one test class per class under test.
+- Name tests `Method_Scenario_ExpectedResult`. Arrange-Act-Assert.
+- `WebApplicationFactory` for API integration tests; Testcontainers for real databases.
+
+## Tooling
+- `dotnet build` must pass with zero warnings: `TreatWarningsAsErrors`,
+  `AnalysisLevel=latest-recommended`, `EnforceCodeStyleInBuild=true`
+  (see `Directory.Build.props`, `.editorconfig`, `CodeMetricsConfig.txt`, `SonarLint.xml`).
+- `dotnet format --verify-no-changes` must pass.

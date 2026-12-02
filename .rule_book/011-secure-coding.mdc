@@ -1,0 +1,68 @@
+---
+description: Concrete secure-coding checks for .NET, Angular, and APIs
+alwaysApply: true
+---
+
+# Secure coding checks (always apply)
+
+Apply these when writing or reviewing application code. They refine `000-sig-core` security.
+
+## Data and injection
+- Use EF Core / parameterised queries / prepared statements — never string-built SQL.
+- Bind Angular templates normally; avoid `innerHTML` and `bypassSecurityTrust*` unless
+  the HTML is already sanitised and there is no safer alternative (comment why).
+- Never pass unsanitised user input into shell, LDAP, or path APIs.
+
+## AuthN / AuthZ
+- Use ASP.NET Core Identity / OIDC (or the stack’s equivalent); do not invent password
+  storage or session schemes.
+- Enforce authz in the API/BFF for every action; mirror checks in domain services when
+  the rule is business-critical.
+- Prefer short-lived tokens; store refresh tokens only in httpOnly secure cookies when
+  that pattern is already established in the project.
+
+## Secrets and config
+- Secrets live in environment / Key Vault / user-secrets — never in source, logs, or
+  client bundles.
+- Separate configs per environment; production settings must not ship in public repos.
+
+## HTTP and browser
+- Set security headers (CSP, HSTS, X-Content-Type-Options, frame protections) at the
+  host or reverse proxy when you own that layer.
+- Use HTTPS only in production; mark cookies `Secure`, `HttpOnly`, and appropriate
+  `SameSite`.
+- Do not disable CSRF protections on cookie-authenticated mutating endpoints.
+
+## Dependencies and errors
+- Prefer maintained packages; address known vulnerable dependencies before merge.
+- Return generic errors to clients; log details server-side without leaking secrets or PII.
+- Time-box outbound HTTP and database calls; fail fast on invalid auth state.
+
+## OWASP Top 10 (2021) — binding checklist for every change
+Before finishing any task that touches code, confirm each item. Applies to the portfolio
+apps, the contact form and the domains e-shop alike.
+
+- **A01 Broken access control** — authorise server-side on every endpoint; deny by default;
+  anonymous demo endpoints need rate limiting and must never expose real data; proxies must
+  reject traversal / absolute-URL paths (`ElorusPathGuard`); no IDOR — scope queries to the owner.
+- **A02 Cryptographic failures** — HTTPS + HSTS in production; hash passwords with the
+  framework hasher; no secrets in code; no weak hashes (MD5/SHA1) for security purposes.
+- **A03 Injection** — parameterised queries / EF only; no string-built SQL, shell, HTML or paths;
+  validate and length-limit all external input (DataAnnotations / allow-lists).
+- **A04 Insecure design** — threat-model new features (STRIDE); abuse limits on every public
+  POST (honeypot, signed time trap, antiforgery, rate limit); cap upload and body sizes.
+- **A05 Security misconfiguration** — no wildcard CORS (explicit origins, methods, headers);
+  security headers on every response (nosniff, frame deny, CSP, Referrer-Policy); Swagger/docs
+  only in Development; no default credentials.
+- **A06 Vulnerable components** — run `npm audit`, `dotnet list package --vulnerable`,
+  `pip-audit` / Maven equivalents; fix high/critical findings before merge.
+- **A07 Identification & auth failures** — rate-limit and lock out login; identical responses
+  whether or not an account exists; short-lived sessions, `Secure`/`HttpOnly`/`SameSite` cookies.
+- **A08 Software & data integrity** — verify webhook signatures (Stripe), pin dependencies via
+  lock files, never deserialise untrusted data into polymorphic types.
+- **A09 Logging & monitoring** — log auth failures, rate-limit rejections and validation
+  rejects server-side; never log secrets or PII; return generic errors to clients.
+- **A10 SSRF** — outbound calls only to configured hosts; never fetch a user-supplied URL;
+  time-box every outbound call.
+
+Each new security-relevant behaviour needs a unit test (e.g. rejected traversal path).

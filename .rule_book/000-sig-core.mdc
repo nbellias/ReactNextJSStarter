@@ -1,0 +1,78 @@
+---
+description: Core maintainability rules based on SIG's guidelines and ISO/IEC 25010 (applies to every language)
+globs:
+alwaysApply: true
+---
+
+# Core maintainability rules (SIG guidelines → ISO/IEC 25010 maintainability)
+
+These rules apply to ALL code in this project, in every language. Language-specific
+rule files add to them; they never relax them.
+
+## Unit-level limits (hard limits for all NEW or CHANGED code)
+
+| # | Rule | Limit | ISO 25010 sub-characteristics |
+|---|------|-------|-------------------------------|
+| 1 | Short units | max **15 lines of code** per function/method (excluding blank lines, comments, signature and closing brace) | Analysability, Testability, Reusability |
+| 2 | Simple units | max **4 branch points** per function (cyclomatic complexity ≤ 5). Count: `if`, `else if`, `case`, ternary `?:`, loops, `&&`, `\|\|`, `??`, `catch`, guard clauses | Modifiability, Testability |
+| 3 | No duplication | no duplicated block of **6 or more lines**; extract shared logic | Analysability, Modifiability |
+| 4 | Small interfaces | max **4 parameters** per function | Reusability, Testability |
+
+When a unit would exceed a limit:
+- Extract helper functions with **intention-revealing names**, so the parent reads like a summary.
+- Replace conditional chains with lookup tables/maps, polymorphism, pattern matching or early returns.
+- Group parameters that belong together into a **meaningful** type (value object, record, data class).
+
+**Do not game the metrics.** Never cram logic onto one line, never hide parameters in a
+generic `options`/`Map<String, Object>`/`dict` bag, never split a function into
+meaninglessly numbered parts (`process1`, `process2`). The goal is readable code, not a
+passing number.
+
+Allowed exceptions (must carry a one-line comment explaining why):
+generated code, framework-mandated signatures, exhaustive `switch` over a closed set
+where splitting would hurt readability, and data/mapping tables.
+
+## Module and architecture rules
+
+5. **Separate concerns in modules.** One responsibility per class/module/file. No "Utils",
+   "Helpers", "Manager" or "Common" dumping grounds. Aim for files under ~300 lines of code.
+   Classes that many others depend on (high fan-in) must stay small and stable.
+6. **Couple components loosely.** Components (feature folders, packages, projects, libraries)
+   talk to each other only through a small, explicit public interface. Never import another
+   component's internals. **No circular dependencies** between modules or components.
+7. **Keep components balanced.** Prefer a moderate number of top-level components
+   (roughly 5–12) of comparable size. Split a component that grows far beyond the others.
+8. **Keep the codebase small.** Don't add features nobody asked for (YAGNI). Prefer the
+   standard library and mature, well-maintained packages over hand-written equivalents.
+   Delete dead code instead of commenting it out.
+
+## Quality-of-code rules
+
+9. **Automate tests.** Every new public function/method gets unit tests. Bug fixes start
+   with a failing test that reproduces the bug. Tests follow the same size rules
+   (one behaviour per test, Arrange-Act-Assert).
+10. **Write clean code.** No dead code, no commented-out code, no magic numbers or strings
+    (use named constants/enums), no empty or swallowing `catch` blocks, no TODOs without
+    an issue reference, descriptive names (no `data`, `tmp`, `obj`, `x` except trivial
+    lambdas/loop indices), no overly long identifiers either.
+
+## Other ISO 25010 characteristics to respect while coding
+- **Security:** validate all external input at boundaries; never build SQL/commands/HTML by
+  string concatenation; never hard-code secrets; use parameterised queries and the
+  framework's encoding/escaping.
+- **Reliability:** handle errors explicitly at the right level; fail fast on invalid state;
+  make external calls time out; clean up resources deterministically.
+- **Performance efficiency:** avoid N+1 queries and unbounded loads; paginate; don't
+  optimise prematurely, but don't write obviously quadratic code on unbounded data.
+
+## Workflow (agent mode)
+
+After every change, before saying the task is done:
+1. Run the project's linter/analyzer and fix **all** reported violations.
+2. Run the unit tests and make them pass.
+3. Run `./quality-check.sh` (lizard + jscpd) when it exists, and fix violations in the
+   code you touched.
+4. In the summary, list any intentional exceptions and why.
+
+When editing existing legacy code: apply the **boy-scout rule**. Every function you modify
+must comply when you're done. Don't refactor unrelated code unless asked.

@@ -1,0 +1,62 @@
+---
+description: Java 25 LTS / 27 maintainability rules
+globs: **/*.java,**/pom.xml,**/*.gradle,**/*.gradle.kts
+alwaysApply: false
+---
+
+# Java rules (in addition to 000-sig-core)
+
+Target: **Java 25 (LTS)** for client production code; code must also compile on Java 27
+(latest feature release). Do **not** use preview or incubator features
+(`--enable-preview`, Structured Concurrency, Vector API, Lazy Constants) unless the
+project explicitly opts in.
+
+## Language
+- Use `record` for DTOs, value objects and immutable data carriers.
+- Use `sealed` interfaces + records for closed hierarchies, and pattern matching
+  (`switch` with record patterns, `instanceof` patterns) instead of `if/else instanceof` chains.
+- `switch` expressions (arrow form) only; no fall-through.
+- `var` only when the type is obvious from the right-hand side.
+- `Optional` only as a return type, never as a field or parameter. Never return `null`
+  collections; return empty ones.
+- Immutable collections (`List.of`, `Stream.toList()`) by default.
+- Text blocks for multi-line strings (SQL, JSON templates).
+- Use virtual threads (`Executors.newVirtualThreadPerTaskExecutor()`) for blocking I/O
+  concurrency; use `ScopedValue` instead of `ThreadLocal` for request context.
+- No raw types, no `@SuppressWarnings` without a justifying comment.
+
+## Methods and classes
+- Max 15 lines, max 4 branch points, max 4 parameters. Builders or parameter records when
+  more data is needed.
+- Classes: max ~200 lines of code, max **5 constructor-injected dependencies**.
+- Constructor injection only (no field `@Autowired`); fields `private final`.
+- `final` classes by default unless designed for extension. Prefer composition.
+- Streams: max ~4 chained operations per pipeline; extract named methods for complex lambdas.
+  No side effects in `map`/`filter`.
+
+## Error handling
+- Never catch `Exception`/`Throwable` broadly except at a top-level boundary.
+- No empty `catch`; don't log-and-rethrow the same exception.
+- Unchecked domain exceptions with clear names; try-with-resources for every `AutoCloseable`.
+
+## Spring Boot (if used)
+- Thin `@RestController`s (mapping + validation only), business logic in services.
+- `@ConfigurationProperties` records for configuration; no `@Value` in business code.
+- Bean Validation (`@Valid`) on request records; `ProblemDetail` for errors.
+- JPA: no `FetchType.EAGER`; avoid N+1 with fetch joins/entity graphs; read models via
+  record projections. Never concatenate JPQL/SQL.
+
+## Structure (component balance and coupling)
+- Package by feature (`com.acme.order`, `com.acme.billing`), not by layer.
+- Package-private by default; only the feature's API is `public`.
+- No cyclic package dependencies, enforced by **ArchUnit** tests (or Spring Modulith
+  `ApplicationModules.verify()`).
+
+## Testing
+- JUnit 5 + AssertJ + Mockito. One test class per production class.
+- `@ParameterizedTest` instead of copy-pasted tests.
+- Testcontainers for database and messaging integration tests.
+
+## Tooling
+- `mvn verify` (or `gradle check`) runs Checkstyle (`checkstyle.xml`) and PMD
+  (`pmd-ruleset.xml`) and fails on any violation.

@@ -1,0 +1,61 @@
+---
+description: Flutter 3.47 / Dart 3.13 maintainability rules
+globs: **/*.dart,**/pubspec.yaml,**/analysis_options.yaml
+alwaysApply: false
+---
+
+# Flutter / Dart rules (in addition to 000-sig-core)
+
+Target: Flutter 3.47 (stable), Dart 3.13, sound null safety.
+
+## Dart language
+- Use Dart 3 features: records for small multi-value returns, `sealed` classes for closed
+  state/result hierarchies, `switch` expressions with patterns (each case counts as a branch).
+- Class modifiers (`final`, `base`, `interface`) to state intent on public types.
+- Immutable models: `final` fields + `const` constructors, `copyWith` for updates.
+  Use code generation (freezed / json_serializable) only if the project already does.
+- No `dynamic` (except decoded JSON at the boundary, converted immediately). No `!`
+  except right after a null check.
+- Named parameters with `required` when a function has more than 2 parameters. Max 4
+  parameters still applies; widget constructors may exceed it only for optional styling
+  parameters (`key` doesn't count).
+
+## Widgets
+- `build()` methods: max ~15 lines of code, max 4 branch points. Extract **widget
+  classes** (not private `_buildX()` helper methods) for sub-trees; classes rebuild
+  efficiently and can be `const`.
+- `const` constructors and `const` instances wherever possible.
+- `StatelessWidget` by default; `StatefulWidget` only for ephemeral UI state (animations,
+  text controllers, focus). Dispose every controller in `dispose()`.
+- No business logic, HTTP calls or persistence in widgets.
+- Material and Cupertino now live in standalone packages; import them from those packages
+  in new code (`dart fix --apply --code=migrate_design_widgets` migrates old imports).
+- Use theme tokens (`Theme.of(context)`, `ColorScheme`, `TextTheme`); no hard-coded colors,
+  font sizes or spacing values (magic numbers rule).
+- Strings visible to users go through localisation (`flutter gen-l10n`), never hard-coded.
+
+## State management and architecture
+- Pick **one** state-management approach per project (Riverpod, Bloc, or
+  `ChangeNotifier`/`ValueNotifier` + DI) and use it consistently.
+- Layers: `presentation` (widgets + view models/notifiers) → `domain` (entities, use cases)
+  → `data` (repositories, API clients, DTOs). Domain has no Flutter imports.
+- Feature-first folders: `lib/features/<feature>/{presentation,domain,data}`, plus
+  `lib/core/` for cross-cutting services. Features don't import each other's internals.
+- No circular imports.
+- Repositories return domain models or result types, never raw `http.Response`/JSON maps.
+
+## Async
+- `async`/`await` over raw `then()` chains. Always handle errors from futures and streams.
+- Check `context.mounted` after every `await` before using `BuildContext`.
+- Cancel stream subscriptions and timers in `dispose()`.
+
+## Testing
+- Unit tests for domain and data layers; widget tests for every screen; golden tests for
+  key reusable widgets; integration tests (`integration_test`) for critical flows.
+- Mock with `mocktail` (or the project's chosen library) at repository boundaries.
+
+## Tooling
+- `dart format --set-exit-if-changed .` and `flutter analyze` must pass with zero issues
+  (see `analysis_options.yaml`).
+- Function length/complexity are checked by `./quality-check.sh` (lizard), because the Dart
+  analyzer has no built-in metric rules.

@@ -1,0 +1,49 @@
+---
+description: Protect public forms from spam bots, credential stuffing, and scripted abuse (.NET + Angular)
+alwaysApply: true
+---
+
+# Form security (always apply)
+
+Layered defences for contact, signup, login, and any public POST. No single control is enough.
+Refines `011-secure-coding`. Prefer cheap silent filters first; add challenges only if spam still gets through.
+
+## Practical default (public forms)
+For a typical contact or free-text form ship: **honeypot + signed time trap + antiforgery + rate limiting**.
+Add Turnstile or ALTCHA only after those fail. Login/register get the same plus the auth section below.
+
+## Silent, zero-friction filters
+- **Honeypot:** CSS-hidden input (not `type="hidden"`) with a plausible name (e.g. `website`).
+  Real users leave it empty; reject filled values silently (same success UX as a real submit).
+- **Signed time trap:** store a render timestamp HMAC-signed server-side. Reject under ~2–3s or
+  hours later. Never trust an unsigned client clock.
+- **Antiforgery:** ASP.NET Core antiforgery on mutating endpoints. Configure Angular `HttpClient`
+  so it sends the `XSRF-TOKEN` cookie as the expected header. Never disable CSRF on cookie auth.
+
+## Rate limiting and throttling
+- Use `AddRateLimiter`; partition by IP. For logins also partition by target username.
+- Progressive delay / short lockout after repeated auth failures.
+- Prefer edge WAF rate rules (e.g. Azure Front Door / App Gateway) when available so floods
+  die before the app.
+
+## Challenges (only when needed)
+- Prefer invisible / low-friction CAPTCHA: Cloudflare Turnstile, reCAPTCHA v3/Enterprise, or
+  hCaptcha. **Always verify the token server-side**; client-only checks are useless.
+- Privacy-friendly alternative: proof-of-work (e.g. ALTCHA) with no third-party tracking.
+- Show a challenge only for risky traffic (failures, suspicious IP, low score)—not everyone.
+
+## Server-side validation and content
+- Validate lengths, formats, and allowed values on the server. Never trust Angular alone.
+- Free-text (contact/comments): reject link-stuffed bodies and known spam patterns, or
+  quarantine for moderation.
+- Emails: normalise; block disposable domains when appropriate; double opt-in for signups.
+
+## Auth forms (login / register / forgot password)
+- Check passwords against breached lists (e.g. HIBP k-anonymity API).
+- MFA where the risk warrants it.
+- Generic errors only (“invalid credentials”); forgot-password and register must respond
+  identically whether or not the email exists (no enumeration).
+
+## Monitoring
+- Log rejections by reason (honeypot, timing, rate limit, CAPTCHA fail) without logging
+  secrets or full PII; alert on spikes so you see which layer works and when attackers adapt.

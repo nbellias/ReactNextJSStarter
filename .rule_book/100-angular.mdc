@@ -1,0 +1,70 @@
+---
+description: Angular 22 / TypeScript 6 maintainability rules
+globs: **/*.ts,**/*.html,**/*.scss
+alwaysApply: false
+---
+
+# Angular 22 rules (in addition to 000-sig-core)
+
+Target: Angular 22, TypeScript 6, strict mode, zoneless, signals-first.
+
+## Components
+- Standalone components only (no NgModules for new code).
+- One component per file. A component class: max ~150 lines of code, max **4 injected
+  dependencies**. More than that → split the component or move logic to a service.
+- Components are **presentational orchestrators**: no HTTP calls, no business rules, no
+  complex data transformation. Delegate to services, `computed()` signals or pure functions.
+- Rely on the v22 default **OnPush** change detection. Never use
+  `ChangeDetectionStrategy.Eager` in new code.
+- Use `input()`, `input.required()`, `output()` and `model()`; not `@Input`/`@Output` decorators.
+- Use `inject()` instead of constructor injection.
+- Use the `host` property instead of `@HostBinding`/`@HostListener`.
+
+## Templates
+- Use built-in control flow (`@if`, `@for` with `track`, `@switch`, `@defer`). No `*ngIf`/`*ngFor`.
+- Templates stay simple: **no function calls with logic, no chained ternaries, max one
+  `&&`/`||` per binding expression**. Move logic into `computed()` signals.
+- Max ~80 lines of template per component; extract child components beyond that.
+- Repeated template blocks (≥ 6 lines) become a component or `@let` + `ng-template`.
+
+## State and reactivity
+- Signals for local and shared state (`signal`, `computed`, `linkedSignal`, `effect` only for
+  side effects that leave Angular: logging, localStorage, third-party DOM).
+- Async data: `resource()` / `httpResource()`. Use RxJS only for genuine streams
+  (websockets, complex event composition); convert at the boundary with `toSignal()`.
+- No manual `subscribe()` in components. If unavoidable, use `takeUntilDestroyed()`.
+- Never mutate signal values in place; use `set()`/`update()` with new objects.
+
+## Forms
+- New forms use **Signal Forms** (`@angular/forms/signals`). Validation rules live in a
+  schema function, not in templates.
+
+## Services and DI
+- Simple root services: `@Service()`. Use `@Injectable()` only for advanced DI scenarios.
+- One responsibility per service. Separate **data-access** services (HTTP) from
+  **domain/state** services.
+- HTTP calls are typed end to end (`httpResource<UserDto>()`); map DTOs to domain models
+  in one place.
+
+## Structure (component balance and coupling)
+- Feature-based folders: `src/app/features/<feature>/`, plus `core/` (app-wide singletons)
+  and `shared/` (dumb reusable UI only, no business logic).
+- Features never import from another feature's internals; expose a public `index.ts`.
+- No circular imports (enforced by dependency-cruiser or ESLint `import/no-cycle`).
+- Lazy-load every feature route (`loadComponent` / `loadChildren`).
+
+## TypeScript
+- `strict: true`, `strictTemplates: true`. No `any`; use `unknown` and narrow.
+- No non-null assertions (`!`) except right after an explicit check.
+- Prefer `readonly`, union types, and `as const` objects over enums for string sets.
+- Max 4 parameters: use a typed object parameter for more.
+
+## Testing
+- Vitest (the default runner) + Angular Testing Library style: test behaviour through the
+  DOM, not private methods.
+- Every service, pipe, guard, resolver and component with logic gets a spec file.
+- Use `HttpTestingController` / `provideHttpClientTesting()` for HTTP.
+
+## Tooling
+- `npx ng lint` must pass with zero warnings (see `eslint.config.js`).
+- `npx jscpd src` must report no new duplication.

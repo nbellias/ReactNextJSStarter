@@ -1,0 +1,65 @@
+---
+description: Python 3.15 maintainability rules
+globs: **/*.py,**/pyproject.toml
+alwaysApply: false
+---
+
+# Python 3.15 rules (in addition to 000-sig-core)
+
+Target: Python 3.15 (also compatible with 3.14 unless the project says otherwise).
+Tooling: Ruff (lint + format), mypy or pyright in strict mode, pytest.
+
+## Language
+- Full type hints on every function signature and public attribute. Strict type checking
+  must pass. No `Any` except at true I/O boundaries (then validate immediately).
+- Modern syntax: `list[int]`, `X | None`, `type` aliases (PEP 695), generic syntax
+  `def first[T](items: list[T]) -> T`.
+- `@dataclass(frozen=True, slots=True)` or Pydantic models for structured data. Never pass
+  raw `dict`s around as domain objects.
+- `match` statements for structural dispatch (each `case` counts as a branch).
+- `enum.StrEnum` / `Enum` for fixed sets of values; no magic strings.
+- `pathlib` for paths; f-strings for formatting; never `%` or `.format()` in new code.
+- Explicit `encoding=` is no longer required (UTF-8 is the 3.15 default), but be explicit
+  when reading external files of unknown origin.
+- Use `lazy import` (3.15) for heavy, rarely used modules at module level, only when it
+  measurably helps startup; not by default.
+
+## Functions and modules
+- Max 15 lines, max 4 branch points, max 4 parameters. Use keyword-only parameters
+  (`*,`) after the first 2 positional parameters. More data → a dataclass parameter.
+  `self`/`cls` don't count.
+- Modules: max ~300 lines of code, one responsibility. No `utils.py`/`helpers.py` catch-alls.
+- No mutable default arguments. No `global`. No wildcard imports.
+- Comprehensions only for simple cases (one `for`, at most one `if`); otherwise a loop or
+  a named function.
+
+## Errors and resources
+- Catch specific exceptions only; never bare `except:` or `except Exception: pass`.
+- Raise custom exceptions that subclass a project-level base exception.
+- `with` for all resources (files, locks, connections, sessions).
+- Logging via `logging.getLogger(__name__)`; no `print` in library code.
+
+## Async
+- Don't mix blocking I/O into `async` code; use async clients or `asyncio.to_thread`.
+- Use `asyncio.TaskGroup` for concurrent tasks and `asyncio.timeout()` for every external call.
+
+## Web frameworks (FastAPI/Django/Flask)
+- Route handlers only parse, validate and delegate; business logic lives in a service layer.
+- Pydantic (or the framework's) validation at every boundary.
+- ORM: avoid N+1 (`select_related`/`prefetch_related`, `selectinload`); never build SQL by
+  string concatenation.
+
+## Structure (component balance and coupling)
+- `src/` layout with one package per bounded context (`src/app/orders/`, `src/app/billing/`).
+- Packages expose a public API through `__init__.py`; others never import private
+  (`_name`) modules of another package.
+- No import cycles (enforce with `import-linter` contracts).
+
+## Testing
+- pytest, with `tests/` mirroring `src/`. Fixtures over setup methods;
+  `@pytest.mark.parametrize` instead of duplicated tests.
+- Test names describe behaviour: `test_rejects_order_without_items`.
+
+## Tooling
+- `ruff check .` and `ruff format --check .` must pass (config in `pyproject.toml`).
+- `mypy --strict src` (or `pyright`) must pass.
